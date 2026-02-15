@@ -1,16 +1,16 @@
-#include "gyro_anomaly.h"
+#include "ml_utils.h"
 
 
 #define NMAX 100.0f
 #define Z_THRESHOLD 5.0f // z-score value 
 
-#define STD_DEV 1.28f 
+#define STD_DEV 1.28f //1.078
 #define SMOOTHING_ALPHA 0.25f  
 #define DEBOUNCE_COUNT 5     
 
-float currMean = 2.53f; 
+float gyroCurrMean = 2.53f; 
 float filteredMag = 2.53f;
-int anomalyState = 0;
+int gyroAnomalyState = 0;
 
 
 bool detectGyroAnomaly(ICM_20948_I2C *sensor){
@@ -19,23 +19,26 @@ bool detectGyroAnomaly(ICM_20948_I2C *sensor){
 
     filteredMag = (SMOOTHING_ALPHA * gyroMagnitude) + (1.0f - SMOOTHING_ALPHA) * filteredMag;
 
-    float deviation = abs(filteredMag - currMean) / STD_DEV;
+    //float deviation = abs(filteredMag - gyroCurrMean) / STD_DEV;
 
     Serial.print("gyro maggnitude: ");
     Serial.print(filteredMag);
-    Serial.print(" currMean: ");
-    Serial.println(currMean);
+    Serial.print("Gyro currMean: ");
+    Serial.println(gyroCurrMean);
 
-    if (deviation > Z_THRESHOLD) {
-        anomalyState++;
-    } else {
-        if (anomalyState > 0){
-            anomalyState--;
-        } 
+    // if (deviation > Z_THRESHOLD) {
+    //     gyroAnomalyState++;
+    // } else {
+    //     if (gyroAnomalyState > 0){
+    //         gyroAnomalyState--;
+    //     } 
         
-        float lambda = 1.0f / NMAX;
-        currMean = (1.0f - lambda) * currMean + lambda * filteredMag;
-    }
+    //     float lambda = 1.0f / NMAX;
+    //     gyroCurrMean = (1.0f - lambda) * gyroCurrMean + lambda * filteredMag;
+    // }
 
-    return (anomalyState >= DEBOUNCE_COUNT);
+    // return (gyroAnomalyState >= DEBOUNCE_COUNT);
+
+     return detect_anomaly(NMAX, Z_THRESHOLD, STD_DEV, DEBOUNCE_COUNT,
+                          &gyroAnomalyState, &gyroCurrMean, filteredMag);
 }

@@ -6,7 +6,9 @@
 #include "led_control.h"
 
 // model script includes
-#include "gyro_anomaly.h"
+#include "ml_utils.h"
+
+//
 
 // This is used as the I2C address parameter for the ICM gyro-inertial sensor
 #define AD0_VAL 1
@@ -107,6 +109,14 @@ void loop()
 
             // Serial.print("Pressure (Pa): ");
             // Serial.println(pressureSensorData.pressure);
+            Serial.println(detect_floor(pressureSensorData.pressure));
+            if (detectTempAnomaly(pressureSensorData.temperature))
+            {
+                Serial.println();
+                Serial.println();
+                Serial.println("TEMPERATURE ANOMALY!!!");
+                Serial.println();
+            }
         }
         else
         {
@@ -140,6 +150,8 @@ void loop()
         }
 
         // Only perform every second
+    }else{
+        Serial.println("Not started");
     }
     delay(200);
 }
