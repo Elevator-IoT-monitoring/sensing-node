@@ -8,7 +8,7 @@
 #define SMOOTHING_ALPHA 0.25f  
 #define DEBOUNCE_COUNT 3     
 
-float tempCurrMean = 22.42f; 
+float tempCurrMean = 0.0f; 
 int tempAnomalyState = 0;
 
 

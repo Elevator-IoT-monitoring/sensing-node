@@ -8,8 +8,8 @@
 #define SMOOTHING_ALPHA 0.25f  
 #define DEBOUNCE_COUNT 5     
 
-float gyroCurrMean = 2.53f; 
-float filteredMag = 2.53f;
+float gyroCurrMean = 0.0f; 
+float filteredMag = 0.0f;
 int gyroAnomalyState = 0;
 
 

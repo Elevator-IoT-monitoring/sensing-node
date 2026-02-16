@@ -5,6 +5,8 @@
 
 #include "led_control.h"
 
+#include "BLE.hpp"
+
 // model script includes
 #include "ml_utils.h"
 
@@ -23,13 +25,28 @@ ICM_20948_I2C gyroInertialSensor;
 // start flag, used to begin sensors by pressing button A
 bool startFlag = false;
 
+String lastAnomaly = "no anomaly yet";
+
 void setup()
 {
+    BLE::setup();
+
+    BLE::config.readCallback = [&](String message)
+    {
+        Serial.printf("Read from server: '%s'\n", message.c_str());
+    };
+
+    BLE::config.writeCallback = [&]()
+	{
+		return lastAnomaly;
+	};
 
     pinMode(SWA_IO, INPUT); // use button A as start sensors button
 
     // Start serial
     Serial.begin(115200);
+
+  
 
     // Initialise the I2C bus on the data and clock pins of the ESP
     //(Same as the ones used for the built in temp sensor)
@@ -91,6 +108,9 @@ time_passed , temperature_value , presure_value , door_open , acceleratio_x , ac
 
 void loop()
 {
+
+    BLE::loop();
+
     if (!startFlag && digitalRead(SWA_IO) == HIGH)
     {
         startFlag = true;
@@ -115,6 +135,7 @@ void loop()
                 Serial.println();
                 Serial.println();
                 Serial.println("TEMPERATURE ANOMALY!!!");
+                lastAnomaly = "TEMPERATURE ANOMALY!!!";
                 Serial.println();
             }
         }
@@ -138,6 +159,16 @@ void loop()
                 Serial.println();
                 Serial.println();
                 Serial.println("GYRO ANOMALY!!!");
+                lastAnomaly = "GYRO ANOMALY!!!";
+                Serial.println();
+            }
+
+            if (detectZAccelerationAnomaly(&gyroInertialSensor))
+            {
+                Serial.println();
+                Serial.println();
+                Serial.println("Z ACC ANOMALY!!!");
+                lastAnomaly = "Z ACC ANOMALY!!!";
                 Serial.println();
             }
 
