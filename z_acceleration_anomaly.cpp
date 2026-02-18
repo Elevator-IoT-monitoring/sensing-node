@@ -4,7 +4,7 @@
 #define NMAX 27.0f
 #define Z_THRESHOLD 5.0f // z-score value 
 
-#define STD_DEV 17.86f //1.078
+#define STD_DEV 17.86f
 #define SMOOTHING_ALPHA 0.25f  
 #define DEBOUNCE_COUNT 5     
 
@@ -18,9 +18,9 @@ bool detectZAccelerationAnomaly(ICM_20948_I2C *sensor){
 
     // filteredMag = (SMOOTHING_ALPHA * gyroMagnitude) + (1.0f - SMOOTHING_ALPHA) * filteredMag;
 
-    Serial.print("gyro maggnitude: ");
+    Serial.print("Z acceleration maggnitude: ");
     Serial.print(zAcc);
-    Serial.print("Gyro currMean: ");
+    Serial.print(" Z acceleration currMean: ");
     Serial.println(zAccCurrMean);
 
 

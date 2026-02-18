@@ -5,96 +5,108 @@
 
 #include "led_control.h"
 
-#include "BLE.hpp"
+#include "CustomBLEClient.hpp"
+#include "BMP5.hpp"
+#include "ICM.hpp"
 
 // model script includes
 #include "ml_utils.h"
 
-//
-
-// This is used as the I2C address parameter for the ICM gyro-inertial sensor
-#define AD0_VAL 1
-
-// This is used as the I2C address parameter for the BMP pressure sensor
-uint8_t i2cAddress = BMP581_I2C_ADDRESS_DEFAULT; // 0x47
-
-// Here we create a sensor object for both the BMP and the ICM
-BMP581 pressureSensor;
-ICM_20948_I2C gyroInertialSensor;
+#include <ArduinoJson.h>
 
 // start flag, used to begin sensors by pressing button A
 bool startFlag = false;
-
-String lastAnomaly = "no anomaly yet";
+float referencePressure = 0.0f;
+int anomaly_counter = 0;
 
 void setup()
 {
-    BLE::setup();
 
-    BLE::config.readCallback = [&](String message)
+    CustomBLEClient::config.gatewayService = BLEUUID("feedfeed-feed-feed-feed-feedfeedfeed");
+    CustomBLEClient::config.gatewayCharacteristic = BLEUUID("beefbeef-beef-beef-beef-beefbeefbeef");
+    CustomBLEClient::config.readCallback = [&](String message)
     {
-        Serial.printf("Read from server: '%s'\n", message.c_str());
+        Serial.printf("[%lu] Message from server: '%s'\n", millis(), message.c_str());
+
+        JsonDocument doc;
+        DeserializationError error = deserializeJson(doc, message);
+        if (error)
+        {
+            Serial.printf("Somthing wrogn\n");
+            return;
+        }
+
+        JsonObject jsonData = doc.as<JsonObject>();
+
+        referencePressure = jsonData["pressure"].as<float>();
+    };
+    CustomBLEClient::config.writeCallback = [&]()
+    {
+        JsonDocument doc;
+
+        ICM_20948_I2C *IMUSensorData = ICM::read();
+        BMP5::Data BMPSensorData = BMP5::read();
+
+        doc["sensors"]["pressure"]["timestamp"] = millis();
+        doc["sensors"]["pressure"]["value"] = BMPSensorData.pressure;
+
+        doc["sensors"]["temperature"]["timestamp"] = millis();
+        doc["sensors"]["temperature"]["value"] = BMPSensorData.temperature;
+
+        float acceleration_magnitude = sqrt(sq(IMUSensorData->accX()) + sq(IMUSensorData->accY()) + sq(IMUSensorData->accZ()));
+
+        doc["sensors"]["acceleration"]["timestamp"] = millis();
+        doc["sensors"]["acceleration"]["value"] = acceleration_magnitude;
+
+        float gyroscope_magnitude = sqrt(sq(IMUSensorData->gyrX()) + sq(IMUSensorData->gyrY()) + sq(IMUSensorData->gyrZ()));
+
+        doc["sensors"]["gyroscope"]["timestamp"] = millis();
+        doc["sensors"]["gyroscope"]["value"] = gyroscope_magnitude;
+
+        float magnetic_magnitude = sqrt(sq(IMUSensorData->magX()) + sq(IMUSensorData->magY()) + sq(IMUSensorData->magZ()));
+
+        doc["sensors"]["magnetic"]["timestamp"] = millis();
+        doc["sensors"]["magnetic"]["value"] = magnetic_magnitude;
+
+        doc["sendToFirebase"] = true;
+
+        if(detectTempAnomaly(BMPSensorData.temperature)){
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = millis();
+            doc["anomalies"][anomalyName]["type"] = "temperature";
+            doc["anomalies"][anomalyName]["value"] = BMPSensorData.temperature;
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+        }
+
+        if(detectGyroAnomaly(IMUSensorData)){
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = millis();
+            doc["anomalies"][anomalyName]["type"] = "gyroscope";
+            doc["anomalies"][anomalyName]["value"] = gyroscope_magnitude;
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+        }
+
+        doc["status"]["elevator"]["floor"] = detect_floor(BMPSensorData.pressure - referencePressure);
+
+        String json;
+        serializeJson(doc, json);
+        return json;
     };
 
-    BLE::config.writeCallback = [&]()
-	{
-		return lastAnomaly;
-	};
+    CustomBLEClient::setup();
 
     pinMode(SWA_IO, INPUT); // use button A as start sensors button
 
     // Start serial
     Serial.begin(115200);
 
-  
-
     // Initialise the I2C bus on the data and clock pins of the ESP
     //(Same as the ones used for the built in temp sensor)
     Wire.begin(TMP_SDA_IO, TMP_SCL_IO);
     Wire.setClock(400000);
 
-    // keeps track of the initialization state of the gyro-unertial sensor
-    bool gyroInertialSensorInitialized = false;
-
-    // Begin the gyro-inertial sensors I2C communication
-    gyroInertialSensor.begin(Wire, AD0_VAL);
-
-    Serial.print(F("Initialization of the ICM sensor returned: "));
-    Serial.println(gyroInertialSensor.statusString());
-
-    // Check if either of the sensors is connected and initialize
-    // the beginI2C function for the pressure sensor here itself performs an init attempt
-    while ((pressureSensor.beginI2C(i2cAddress) != BMP5_OK) && (!gyroInertialSensorInitialized))
-    {
-        // If not retry (for the gyro-inertial)
-        if (!gyroInertialSensorInitialized)
-        {
-            gyroInertialSensor.begin(Wire, AD0_VAL);
-
-            Serial.print(F("Initialization of the ICM sensor returned: "));
-            Serial.println(gyroInertialSensor.statusString());
-            if (gyroInertialSensor.status != ICM_20948_Stat_Ok)
-            {
-                Serial.println("Trying again...");
-            }
-            else
-            {
-                gyroInertialSensorInitialized = true;
-            }
-        }
-        else
-        {
-            // Not connected, inform user
-            Serial.println("Error: BMP581 not connected, check wiring and I2C address!");
-        }
-        // Wait a bit to see if connection is established
-        delay(1000);
-    }
-
-    Serial.println("BMP581 connected!");
-    Serial.println("ICM20948 connected!");
-
-    diodes(0b00000000);
+    BMP5::setup();
+    ICM::setup();
 }
 
 /*
@@ -109,144 +121,51 @@ time_passed , temperature_value , presure_value , door_open , acceleratio_x , ac
 void loop()
 {
 
-    BLE::loop();
+    CustomBLEClient::loop();
 
     if (!startFlag && digitalRead(SWA_IO) == HIGH)
     {
         startFlag = true;
         diodes(1);
     }
-    else if(startFlag)
+    else if (startFlag)
     {
-        // Get measurements from the pressure sensor
-        bmp5_sensor_data pressureSensorData = {0, 0};
-        int8_t err = pressureSensor.getSensorData(&pressureSensorData);
-
-        // Check whether data was acquired successfully
-        if (err == BMP5_OK)
+        ICM_20948_I2C *IMUSensorData = ICM::read();
+        Serial.println(detect_floor(BMP5::read().pressure));
+        if (detectTempAnomaly(BMP5::read().temperature))
         {
-            // Acquisistion succeeded, print pressure
-
-            // Serial.print("Pressure (Pa): ");
-            // Serial.println(pressureSensorData.pressure);
-            Serial.println(detect_floor(pressureSensorData.pressure));
-            if (detectTempAnomaly(pressureSensorData.temperature))
-            {
-                Serial.println();
-                Serial.println();
-                Serial.println("TEMPERATURE ANOMALY!!!");
-                lastAnomaly = "TEMPERATURE ANOMALY!!!";
-                Serial.println();
-            }
+            Serial.println();
+            Serial.println();
+            Serial.println("TEMPERATURE ANOMALY!!!");
+            Serial.println();
         }
-        else
+        if (detectGyroAnomaly(IMUSensorData))
         {
-            // Acquisition failed, most likely a communication error (code -2)
-            Serial.print("Error getting data from sensor! Error code: ");
-            Serial.println(err);
+            Serial.println();
+            Serial.println();
+            Serial.println("GYRO ANOMALY!!!");
+            Serial.println();
         }
 
-        // Check on the gyro-inertial sensor data
-        if (gyroInertialSensor.dataReady())
+        if (detectZAccelerationAnomaly(IMUSensorData))
         {
-            gyroInertialSensor.getAGMT(); // The values are only updated when you call 'getAGMT'
-
-            // Serial.println("ICM Sensor: ");
-            // printScaledAG(&gyroInertialSensor); // This function takes into account the scale settings from when the measurement was made to calculate the values with units
-
-            if (detectGyroAnomaly(&gyroInertialSensor))
-            {
-                Serial.println();
-                Serial.println();
-                Serial.println("GYRO ANOMALY!!!");
-                lastAnomaly = "GYRO ANOMALY!!!";
-                Serial.println();
-            }
-
-            if (detectZAccelerationAnomaly(&gyroInertialSensor))
-            {
-                Serial.println();
-                Serial.println();
-                Serial.println("Z ACC ANOMALY!!!");
-                lastAnomaly = "Z ACC ANOMALY!!!";
-                Serial.println();
-            }
-
-            delay(30);
+            Serial.println();
+            Serial.println();
+            Serial.println("Z ACC ANOMALY!!!");
+            Serial.println();
         }
-        else
+        if (detectXYAccelerationAnomaly(IMUSensorData))
         {
-            Serial.println("Waiting for data");
-            delay(500);
+            Serial.println();
+            Serial.println();
+            Serial.println("XY ACC ANOMALY!!!");
+            Serial.println();
         }
-
-        // Only perform every second
-    }else{
+    }
+    else
+    {
         Serial.println("Not started");
     }
+    // loop 5 times a second
     delay(200);
-}
-
-/**
- * Helper functrion for nicer Serial printing
- */
-void printFormattedFloat(float val, uint8_t leading, uint8_t decimals)
-{
-    float aval = abs(val);
-    if (val < 0)
-    {
-        Serial.print("-");
-    }
-    else
-    {
-        Serial.print(" ");
-    }
-    for (uint8_t indi = 0; indi < leading; indi++)
-    {
-        uint32_t tenpow = 0;
-        if (indi < (leading - 1))
-        {
-            tenpow = 1;
-        }
-        for (uint8_t c = 0; c < (leading - 1 - indi); c++)
-        {
-            tenpow *= 10;
-        }
-        if (aval < tenpow)
-        {
-            Serial.print("0");
-        }
-        else
-        {
-            break;
-        }
-    }
-    if (val < 0)
-    {
-        Serial.print(-val, decimals);
-    }
-    else
-    {
-        Serial.print(val, decimals);
-    }
-}
-
-/**
- *Function to print desired gyro-inertial sensor values to Serial
- */
-void printScaledAG(ICM_20948_I2C *sensor)
-{
-    Serial.print("Scaled. Acc (mg) [ ");
-    printFormattedFloat(sensor->accX(), 5, 2);
-    Serial.print(", ");
-    printFormattedFloat(sensor->accY(), 5, 2);
-    Serial.print(", ");
-    printFormattedFloat(sensor->accZ(), 5, 2);
-    Serial.print(" ], Gyr (DPS) [ ");
-    printFormattedFloat(sensor->gyrX(), 5, 2);
-    Serial.print(", ");
-    printFormattedFloat(sensor->gyrY(), 5, 2);
-    Serial.print(", ");
-    printFormattedFloat(sensor->gyrZ(), 5, 2);
-    Serial.println();
 }
