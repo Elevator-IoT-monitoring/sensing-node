@@ -1,12 +1,12 @@
 #include "ml_utils.h"
 
 
-#define NMAX 100.0f
+#define NMAX 27.0f
 #define Z_THRESHOLD 5.0f // z-score value 
 
 #define STD_DEV 1.28f //1.078
-#define SMOOTHING_ALPHA 0.25f  
-#define DEBOUNCE_COUNT 5     
+#define SMOOTHING_ALPHA 0.8f  
+#define DEBOUNCE_COUNT 3     
 
 float gyroCurrMean = 0.0f; 
 float filteredMag = 0.0f;
@@ -21,10 +21,10 @@ bool detectGyroAnomaly(ICM_20948_I2C *sensor){
 
     //float deviation = abs(filteredMag - gyroCurrMean) / STD_DEV;
 
-    Serial.print("gyro maggnitude: ");
-    Serial.print(filteredMag);
-    Serial.print("Gyro currMean: ");
-    Serial.println(gyroCurrMean);
+    // Serial.print("gyro maggnitude: ");
+    // Serial.print(filteredMag);
+    // Serial.print("Gyro currMean: ");
+    // Serial.println(gyroCurrMean);
 
     // if (deviation > Z_THRESHOLD) {
     //     gyroAnomalyState++;

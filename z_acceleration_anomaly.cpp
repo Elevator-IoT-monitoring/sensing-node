@@ -18,10 +18,10 @@ bool detectZAccelerationAnomaly(ICM_20948_I2C *sensor){
 
     // filteredMag = (SMOOTHING_ALPHA * gyroMagnitude) + (1.0f - SMOOTHING_ALPHA) * filteredMag;
 
-    Serial.print("Z acceleration maggnitude: ");
-    Serial.print(zAcc);
-    Serial.print(" Z acceleration currMean: ");
-    Serial.println(zAccCurrMean);
+    // Serial.print("Z acceleration maggnitude: ");
+    // Serial.print(zAcc);
+    // Serial.print(" Z acceleration currMean: ");
+    // Serial.println(zAccCurrMean);
 
 
      return detect_anomaly(NMAX, Z_THRESHOLD, STD_DEV, DEBOUNCE_COUNT,

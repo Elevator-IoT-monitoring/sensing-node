@@ -14,10 +14,10 @@ int tempAnomalyState = 0;
 
 bool detectTempAnomaly(float temperature){
 
-    Serial.print("temperature: ");
-    Serial.print(temperature);
-    Serial.print("Temperature currMean: ");
-    Serial.println(tempCurrMean);
+    // Serial.print("temperature: ");
+    // Serial.print(temperature);
+    // Serial.print("Temperature currMean: ");
+    // Serial.println(tempCurrMean);
 
     return detect_anomaly(NMAX, Z_THRESHOLD, STD_DEV, DEBOUNCE_COUNT,
                           &tempAnomalyState, &tempCurrMean, temperature);

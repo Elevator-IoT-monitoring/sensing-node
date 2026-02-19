@@ -4,6 +4,28 @@ CustomBLEClient::Config CustomBLEClient::config;
 
 static CustomBLEClient::State state;
 
+// internal outgoing queue
+static std::queue<String> outgoingQueue;
+
+void CustomBLEClient::enqueueMessage(const String &msg)
+{
+	outgoingQueue.push(msg);
+}
+
+bool CustomBLEClient::hasPendingMessages()
+{
+	return !outgoingQueue.empty();
+}
+
+String CustomBLEClient::getNextMessage()
+{
+	if (outgoingQueue.empty()) return String("");
+	String m = outgoingQueue.front();
+	outgoingQueue.pop();
+	return m;
+}
+
+
 static void log(String message)
 {
 	Serial.printf("[%lu] (CustomBLEClient) %s\n", millis(), message.c_str());
@@ -79,9 +101,21 @@ bool communicateWithServer()
 
 	if (state.serverCharacteristic->canWrite())
 	{
+		String message = "";
+
+		// Prefer user-supplied writeCallback; otherwise take from internal queue
 		if (CustomBLEClient::config.writeCallback)
 		{
-			String message = CustomBLEClient::config.writeCallback();
+			message = CustomBLEClient::config.writeCallback();
+		}
+		else if (!outgoingQueue.empty())
+		{
+			message = outgoingQueue.front();
+			outgoingQueue.pop();
+		}
+
+		if (message.length() > 0)
+		{
 			state.serverCharacteristic->writeValue(message.c_str(), message.length());
 		}
 	}

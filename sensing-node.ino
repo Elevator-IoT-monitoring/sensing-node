@@ -14,9 +14,19 @@
 
 #include <ArduinoJson.h>
 
-// start flag, used to begin sensors by pressing button A
-bool startFlag = false;
 float referencePressure = 0.0f;
+
+unsigned long long referenceTime = 0;
+unsigned long long millisSinceLastCom = 0;
+
+int queueIdCounter = 0;
+int queueIdToBeAcknowledged = 0;
+
+String readingBuffer = "Reading buffer empty";
+static bool waitingForAck = false;
+
+int sensorReadingCooldown = 0;
+
 int anomaly_counter = 0;
 
 void setup()
@@ -38,59 +48,45 @@ void setup()
 
         JsonObject jsonData = doc.as<JsonObject>();
 
-        referencePressure = jsonData["pressure"].as<float>();
+        referencePressure = jsonData["bmp"]["pressure"].as<float>();
+        referenceTime = jsonData["time"]["secondsSinceEpoch"].as<long>() * 1000;
+        millisSinceLastCom = millis();
+
+        int previousWrittenQueueId = jsonData["lastQueueIdAcked"].as<int>();
+
+        if (previousWrittenQueueId == queueIdToBeAcknowledged)
+        {
+            waitingForAck = false;
+        }
+
+        Serial.println(previousWrittenQueueId);
+        Serial.println(queueIdToBeAcknowledged);
+        Serial.println(queueIdCounter);
     };
+    // writeCallback will be used to pop messages from the internal queue.
     CustomBLEClient::config.writeCallback = [&]()
     {
-        JsonDocument doc;
 
-        ICM_20948_I2C *IMUSensorData = ICM::read();
-        BMP5::Data BMPSensorData = BMP5::read();
+        if (CustomBLEClient::hasPendingMessages())
+        {
+            if (!waitingForAck)
+            {
+                waitingForAck = true;
 
-        doc["sensors"]["pressure"]["timestamp"] = millis();
-        doc["sensors"]["pressure"]["value"] = BMPSensorData.pressure;
+                //sync current internal queueid to set queueid
+                JsonDocument doc;
+                readingBuffer = CustomBLEClient::getNextMessage();
+                deserializeJson(doc, readingBuffer);
+                queueIdToBeAcknowledged = doc["queueId"];
 
-        doc["sensors"]["temperature"]["timestamp"] = millis();
-        doc["sensors"]["temperature"]["value"] = BMPSensorData.temperature;
-
-        float acceleration_magnitude = sqrt(sq(IMUSensorData->accX()) + sq(IMUSensorData->accY()) + sq(IMUSensorData->accZ()));
-
-        doc["sensors"]["acceleration"]["timestamp"] = millis();
-        doc["sensors"]["acceleration"]["value"] = acceleration_magnitude;
-
-        float gyroscope_magnitude = sqrt(sq(IMUSensorData->gyrX()) + sq(IMUSensorData->gyrY()) + sq(IMUSensorData->gyrZ()));
-
-        doc["sensors"]["gyroscope"]["timestamp"] = millis();
-        doc["sensors"]["gyroscope"]["value"] = gyroscope_magnitude;
-
-        float magnetic_magnitude = sqrt(sq(IMUSensorData->magX()) + sq(IMUSensorData->magY()) + sq(IMUSensorData->magZ()));
-
-        doc["sensors"]["magnetic"]["timestamp"] = millis();
-        doc["sensors"]["magnetic"]["value"] = magnetic_magnitude;
-
-        doc["sendToFirebase"] = true;
-
-        if(detectTempAnomaly(BMPSensorData.temperature)){
-            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = millis();
-            doc["anomalies"][anomalyName]["type"] = "temperature";
-            doc["anomalies"][anomalyName]["value"] = BMPSensorData.temperature;
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+                return readingBuffer;
+            }
+            else
+            {
+                return readingBuffer;
+            }
         }
-
-        if(detectGyroAnomaly(IMUSensorData)){
-            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = millis();
-            doc["anomalies"][anomalyName]["type"] = "gyroscope";
-            doc["anomalies"][anomalyName]["value"] = gyroscope_magnitude;
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
-        }
-
-        doc["status"]["elevator"]["floor"] = detect_floor(BMPSensorData.pressure - referencePressure);
-
-        String json;
-        serializeJson(doc, json);
-        return json;
+        return String("");
     };
 
     CustomBLEClient::setup();
@@ -109,63 +105,122 @@ void setup()
     ICM::setup();
 }
 
-/*
------------------------------
-Data for recording is in the format:
 
-time_passed , temperature_value , presure_value , door_open , acceleratio_x , acceleratio_y , acceleratio_z , gyroscope_x , gyroscope_y , gyroscope_z , magnetic_x , magnetic_y , magnetic_z
-
------------------------------
-*/
+unsigned long getTimestamp()
+{
+    return (referenceTime - millisSinceLastCom + millis()) / 1000;
+};
 
 void loop()
 {
 
     CustomBLEClient::loop();
 
-    if (!startFlag && digitalRead(SWA_IO) == HIGH)
+    ICM_20948_I2C *IMUSensorData = ICM::read();
+    BMP5::Data BMPSensorData = BMP5::read();
+
+    sensorReadingCooldown++;
+
+    float acceleration_magnitude = sqrt(sq(IMUSensorData->accX()) + sq(IMUSensorData->accY()) + sq(IMUSensorData->accZ()));
+    float gyroscope_magnitude = sqrt(sq(IMUSensorData->gyrX()) + sq(IMUSensorData->gyrY()) + sq(IMUSensorData->gyrZ()));
+    float magnetic_magnitude = sqrt(sq(IMUSensorData->magX()) + sq(IMUSensorData->magY()) + sq(IMUSensorData->magZ()));
+
+    bool shouldSend = false;
+
+    // Build JSON payload and enqueue for sending over BLE
     {
-        startFlag = true;
-        diodes(1);
-    }
-    else if (startFlag)
-    {
-        ICM_20948_I2C *IMUSensorData = ICM::read();
-        Serial.println(detect_floor(BMP5::read().pressure));
-        if (detectTempAnomaly(BMP5::read().temperature))
-        {
-            Serial.println();
-            Serial.println();
-            Serial.println("TEMPERATURE ANOMALY!!!");
-            Serial.println();
+        JsonDocument doc;
+        if(sensorReadingCooldown >= 10){
+            sensorReadingCooldown = 0;
+            Serial.print("Recording Sensor now ->");
+            
+            doc["sensors"]["pressure"]["value"] = BMPSensorData.pressure;
+            
+            doc["sensors"]["temperature"]["value"] = BMPSensorData.temperature;
+            
+            doc["sensors"]["acceleration"]["value"] = acceleration_magnitude;
+            
+            doc["sensors"]["gyroscope"]["value"] = gyroscope_magnitude;
+            
+            doc["sensors"]["magnetic"]["value"] = magnetic_magnitude;
+
+            shouldSend = true;
+
+            doc["status"]["elevator"]["floor"] = detect_floor(BMPSensorData.pressure - referencePressure);
         }
+        
+        if (detectTempAnomaly(BMPSensorData.temperature))
+        {
+            shouldSend = true;
+            Serial.println();
+            Serial.println();
+            Serial.println("TEMP ANOMALY!!!");
+            Serial.println();
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
+            doc["anomalies"][anomalyName]["type"] = "temperature";
+            doc["anomalies"][anomalyName]["value"] = BMPSensorData.temperature;
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+        }
+
         if (detectGyroAnomaly(IMUSensorData))
         {
+            shouldSend = true;
             Serial.println();
             Serial.println();
             Serial.println("GYRO ANOMALY!!!");
             Serial.println();
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
+            doc["anomalies"][anomalyName]["type"] = "gyroscope";
+            doc["anomalies"][anomalyName]["value"] = gyroscope_magnitude;
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
         }
 
         if (detectZAccelerationAnomaly(IMUSensorData))
         {
+            shouldSend = true;
             Serial.println();
             Serial.println();
-            Serial.println("Z ACC ANOMALY!!!");
+            Serial.println("Z acceleration ANOMALY!!!");
             Serial.println();
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
+            doc["anomalies"][anomalyName]["type"] = "z-acceleration";
+            doc["anomalies"][anomalyName]["value"] = IMUSensorData->accZ();
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
         }
+
         if (detectXYAccelerationAnomaly(IMUSensorData))
         {
+            shouldSend = true;
             Serial.println();
             Serial.println();
-            Serial.println("XY ACC ANOMALY!!!");
+            Serial.println("XY acceleration ANOMALY!!!");
             Serial.println();
+            String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
+            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
+            doc["anomalies"][anomalyName]["type"] = "xy-acceleration";
+            doc["anomalies"][anomalyName]["value"] = sq(IMUSensorData->accX());
+            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
         }
-    }
-    else
-    {
-        Serial.println("Not started");
+
+        if(shouldSend){
+            doc["timestamp"] = getTimestamp();
+            // doc["queueId"] = queueIdToBeAcknowledged;
+            doc["queueId"] = queueIdCounter++;
+            doc["sendToFirebase"] = true;
+        }
+
+
+        if(!doc.isNull()){
+            String json;
+            serializeJson(doc, json);
+            Serial.println("-----------------------------Reading push");
+            CustomBLEClient::enqueueMessage(json);
+        }
     }
     // loop 5 times a second
     delay(200);
 }
+

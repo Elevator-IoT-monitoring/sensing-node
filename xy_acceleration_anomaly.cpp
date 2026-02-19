@@ -18,10 +18,10 @@ bool detectXYAccelerationAnomaly(ICM_20948_I2C *sensor){
 
     // filteredMag = (SMOOTHING_ALPHA * gyroMagnitude) + (1.0f - SMOOTHING_ALPHA) * filteredMag;
 
-    Serial.print("xy acceleration maggnitude: ");
-    Serial.print(xyAccMagnitude);
-    Serial.print(" xy acceleration currMean: ");
-    Serial.println(xyAccCurrMean);
+    // Serial.print("xy acceleration maggnitude: ");
+    // Serial.print(xyAccMagnitude);
+    // Serial.print(" xy acceleration currMean: ");
+    // Serial.println(xyAccCurrMean);
 
 
      return detect_anomaly(NMAX, Z_THRESHOLD, STD_DEV, DEBOUNCE_COUNT,

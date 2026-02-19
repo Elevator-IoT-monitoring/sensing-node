@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <BLEDevice.h>
+#include <queue>
 
 namespace CustomBLEClient
 {
@@ -29,6 +30,11 @@ namespace CustomBLEClient
 	};
 
 	extern Config config;
+
+	// Outgoing message buffer API
+	void enqueueMessage(const String &msg);
+	bool hasPendingMessages();
+	String getNextMessage();
 
 	void setup();
 	void loop();
