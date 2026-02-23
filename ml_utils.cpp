@@ -24,3 +24,7 @@ bool detect_anomaly(float NMAX, float Z_THRESHOLD, float STD_DEV, float DEBOUNCE
     return (*anomalyState >= DEBOUNCE_COUNT);
 
 }
+
+float get_deviation(float STD_DEV, float currMean, float currValue){
+    return abs(currValue - (currMean)) / STD_DEV;
+}

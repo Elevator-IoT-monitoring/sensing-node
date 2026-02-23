@@ -2,7 +2,7 @@
 
 
 #define NMAX 27.0f
-#define Z_THRESHOLD 5.0f // z-score value 
+#define Z_THRESHOLD 5.0f // z-score Value 
 
 #define STD_DEV 10.65f
 #define SMOOTHING_ALPHA 0.25f  
@@ -10,11 +10,13 @@
 
 float xyAccCurrMean = 0.0f;
 int xyAccAnomalyState = 0;
-
+float xyValue = 0;
 
 bool detectXYAccelerationAnomaly(ICM_20948_I2C *sensor){
 
     float xyAccMagnitude = sqrt(sq(sensor->accX()) + sq(sensor->accY()));
+
+    xyValue = xyAccMagnitude;
 
     // filteredMag = (SMOOTHING_ALPHA * gyroMagnitude) + (1.0f - SMOOTHING_ALPHA) * filteredMag;
 
@@ -26,4 +28,8 @@ bool detectXYAccelerationAnomaly(ICM_20948_I2C *sensor){
 
      return detect_anomaly(NMAX, Z_THRESHOLD, STD_DEV, DEBOUNCE_COUNT,
                           &xyAccAnomalyState, &xyAccCurrMean, xyAccMagnitude);
+}
+
+float getXYDeviation(){
+    return get_deviation(STD_DEV, xyAccCurrMean, xyValue);
 }

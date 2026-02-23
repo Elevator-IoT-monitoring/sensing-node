@@ -116,6 +116,10 @@ void loop()
 
     CustomBLEClient::loop();
 
+    static unsigned long someTimestamp = millis();
+    if (millis() - someTimestamp < 200) return;
+    someTimestamp = millis();
+
     ICM_20948_I2C *IMUSensorData = ICM::read();
     BMP5::Data BMPSensorData = BMP5::read();
 
@@ -157,10 +161,9 @@ void loop()
             Serial.println("TEMP ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
             doc["anomalies"][anomalyName]["type"] = "temperature";
             doc["anomalies"][anomalyName]["value"] = BMPSensorData.temperature;
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+            doc["anomalies"][anomalyName]["ML"]["deviation"] = getTempDeviation();
         }
 
         if (detectGyroAnomaly(IMUSensorData))
@@ -171,12 +174,11 @@ void loop()
             Serial.println("GYRO ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
             doc["anomalies"][anomalyName]["type"] = "gyroscope";
             doc["anomalies"][anomalyName]["value"] = gyroscope_magnitude;
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+            doc["anomalies"][anomalyName]["ML"]["deviation"] = getGyroDeviation();
         }
-
+        
         if (detectZAccelerationAnomaly(IMUSensorData))
         {
             shouldSend = true;
@@ -185,12 +187,11 @@ void loop()
             Serial.println("Z acceleration ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
             doc["anomalies"][anomalyName]["type"] = "z-acceleration";
             doc["anomalies"][anomalyName]["value"] = IMUSensorData->accZ();
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+            doc["anomalies"][anomalyName]["ML"]["deviation"] = getZDeviation();
         }
-
+        
         if (detectXYAccelerationAnomaly(IMUSensorData))
         {
             shouldSend = true;
@@ -199,10 +200,9 @@ void loop()
             Serial.println("XY acceleration ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["timestamp"] = getTimestamp();
             doc["anomalies"][anomalyName]["type"] = "xy-acceleration";
             doc["anomalies"][anomalyName]["value"] = sq(IMUSensorData->accX());
-            doc["anomalies"][anomalyName]["score"] = anomaly_counter;
+            doc["anomalies"][anomalyName]["ML"]["deviation"] = getXYDeviation();
         }
 
         if(shouldSend){
@@ -220,7 +220,5 @@ void loop()
             CustomBLEClient::enqueueMessage(json);
         }
     }
-    // loop 5 times a second
-    delay(200);
 }
 
