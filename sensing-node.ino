@@ -205,6 +205,23 @@ void loop()
             doc["anomalies"][anomalyName]["ML"]["deviation"] = getXYDeviation();
         }
 
+        int doorState = detectDoor(IMUSensorData);
+
+        if (doorState)
+        {
+            shouldSend = true;
+            Serial.println();
+            Serial.println();
+            Serial.print("Door state: ");
+            Serial.println(doorState);
+            Serial.println();
+            if(doorState == 1){
+                doc["status"]["elevator"]["door"] = "opening";
+            }else if(doorState == 2){
+                doc["status"]["elevator"]["door"] = "closing";
+            }
+        }
+
         if(shouldSend){
             doc["timestamp"] = getTimestamp();
             // doc["queueId"] = queueIdToBeAcknowledged;
