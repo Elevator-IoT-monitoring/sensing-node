@@ -6,11 +6,11 @@ int insertIdx = 0;
 bool bufferFull = false;
 
 // Use the Mu, Sigma, and Theta from the MATLAB output above
-const float mu[4] = {0.068685, -0.093058, -0.115879, 15.950076}; 
-const float sigma[4] = {11.243480, 5.027387, 13.063943, 8.233524};
-const float theta[3][5] = {{1.8163, -0.5305, 0.3533, 0.2754, 0.3130},
-                            {-0.1400, -0.6754, 1.1706, 0.1847, 0.7794},
-                            {-1.6763, 1.2059, -1.5239, -0.4601, -1.0924}}; // 5 columns because of Bias + 4 features
+const float mu[4] = {0.054194, -0.070419, -0.078256, 12.453395}; 
+const float sigma[4] = {8.651343, 4.357540, 10.889634, 7.565104};
+const float theta[3][5] = {{2.6094,  -0.8062,   0.6527,   0.6686,   0.7813},
+                            {0.4507,  -1.2938,   1.3154,   0.9626,    1.1420},
+                            {-3.0601,  2.1000,   -1.9681,  -1.6312,  -1.9233}}; // 5 columns because of Bias + 4 features
 
 int detectDoor(ICM_20948_I2C *sensor) {
 
