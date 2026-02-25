@@ -129,6 +129,8 @@ void loop()
     float gyroscope_magnitude = sqrt(sq(IMUSensorData->gyrX()) + sq(IMUSensorData->gyrY()) + sq(IMUSensorData->gyrZ()));
     float magnetic_magnitude = sqrt(sq(IMUSensorData->magX()) + sq(IMUSensorData->magY()) + sq(IMUSensorData->magZ()));
 
+    int doorState = detectDoor(IMUSensorData);
+
     bool shouldSend = false;
 
     // Build JSON payload and enqueue for sending over BLE
@@ -151,6 +153,10 @@ void loop()
             shouldSend = true;
 
             doc["status"]["elevator"]["floor"] = detect_floor(BMPSensorData.pressure - referencePressure);
+            if (!doorState)
+            {
+                doc["status"]["elevator"]["door"] = "static";
+            }
         }
         
         // if (detectTempAnomaly(BMPSensorData.temperature))
@@ -205,8 +211,6 @@ void loop()
         //     doc["anomalies"][anomalyName]["ML"]["deviation"] = getXYDeviation();
         // }
 
-        int doorState = detectDoor(IMUSensorData);
-
         if (doorState)
         {
             shouldSend = true;
@@ -224,7 +228,6 @@ void loop()
 
         if(shouldSend){
             doc["timestamp"] = getTimestamp();
-            // doc["queueId"] = queueIdToBeAcknowledged;
             doc["queueId"] = queueIdCounter++;
             doc["sendToFirebase"] = true;
         }
