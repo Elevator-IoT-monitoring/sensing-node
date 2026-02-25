@@ -1,14 +1,16 @@
 #include "ml_utils.h"
 
-float prevBx = 0, prevBy = 0, prevBz = 0;
-bool firstRun = true;
+const int GAP = 20;
+float historyX[GAP], historyY[GAP], historyZ[GAP];
+int insertIdx = 0;
+bool bufferFull = false;
 
 // Use the Mu, Sigma, and Theta from the MATLAB output above
-const float mu[4] = {-0.002731, -0.007101, -0.013547, 3.152416}; 
-const float sigma[4] = {2.496953, 1.478660, 2.544968, 2.225611};
-const float theta[3][5] = {{1.4259, -0.0307, -0.0171, 0.0082, 1.0380},
-                            {-0.7740, -0.7094, 0.4026, 0.9950, -0.3757},
-                            {-0.6519, 0.7401, -0.3855, -1.0031, -0.6622}}; // 5 columns because of Bias + 4 features
+const float mu[4] = {0.068685, -0.093058, -0.115879, 15.950076}; 
+const float sigma[4] = {11.243480, 5.027387, 13.063943, 8.233524};
+const float theta[3][5] = {{1.8163, -0.5305, 0.3533, 0.2754, 0.3130},
+                            {-0.1400, -0.6754, 1.1706, 0.1847, 0.7794},
+                            {-1.6763, 1.2059, -1.5239, -0.4601, -1.0924}}; // 5 columns because of Bias + 4 features
 
 int detectDoor(ICM_20948_I2C *sensor) {
 
@@ -16,28 +18,34 @@ int detectDoor(ICM_20948_I2C *sensor) {
     float by = sensor->magY();
     float bz = sensor->magZ();
 
-    if (firstRun) {
-        prevBx = bx; prevBy = by; prevBz = bz;
-        firstRun = false;
-        return 0; 
+    historyX[insertIdx] = bx;
+    historyY[insertIdx] = by;
+    historyZ[insertIdx] = bz;
+
+    int oldIdx = (insertIdx + 1) % GAP;
+    
+    if (!bufferFull) {
+        insertIdx = (insertIdx + 1) % GAP;
+        if (insertIdx == 0) bufferFull = true;
+        return 0; // Waiting for buffer to fill
     }
 
-    // 1. Calculate Deltas
-    float dBx = bx - prevBx;
-    float dBy = by - prevBy;
-    float dBz = bz - prevBz;
-    float dMag = sqrt(dBx*dBx + dBy*dBy + dBz*dBz);
+    // 3. Calculate Long Delta
+    float dLx = bx - historyX[oldIdx];
+    float dLy = by - historyY[oldIdx];
+    float dLz = bz - historyZ[oldIdx];
+    float dLMag = sqrt(dLx*dLx + dLy*dLy + dLz*dLz);
 
-    // 2. Update Previous for next loop
-    prevBx = bx; prevBy = by; prevBz = bz;
+    // 4. Update index for next time
+    insertIdx = (insertIdx + 1) % GAP;
 
     // 3. Scale Features
     float x[5];
     x[0] = 1.0; // Bias
-    x[1] = (dBx - mu[0]) / sigma[0];
-    x[2] = (dBy - mu[1]) / sigma[1];
-    x[3] = (dBz - mu[2]) / sigma[2];
-    x[4] = (dMag - mu[3]) / sigma[3];
+    x[1] = (dLx - mu[0]) / sigma[0];
+    x[2] = (dLy - mu[1]) / sigma[1];
+    x[3] = (dLz - mu[2]) / sigma[2];
+    x[4] = (dLMag - mu[3]) / sigma[3];
 
     // 4. Score and Classify
     float scores[3] = {0, 0, 0};
