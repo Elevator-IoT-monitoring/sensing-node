@@ -129,6 +129,8 @@ void loop()
     float gyroscope_magnitude = sqrt(sq(IMUSensorData->gyrX()) + sq(IMUSensorData->gyrY()) + sq(IMUSensorData->gyrZ()));
     float magnetic_magnitude = sqrt(sq(IMUSensorData->magX()) + sq(IMUSensorData->magY()) + sq(IMUSensorData->magZ()));
 
+    int doorState = detectDoor(IMUSensorData);
+
     bool shouldSend = false;
 
     // Build JSON payload and enqueue for sending over BLE
@@ -137,22 +139,26 @@ void loop()
         if(sensorReadingCooldown >= 10){
             sensorReadingCooldown = 0;
             Serial.print("Recording Sensor now ->");
-            
+
             doc["sensors"]["pressure"]["value"] = BMPSensorData.pressure;
-            
+
             doc["sensors"]["temperature"]["value"] = BMPSensorData.temperature;
-            
+
             doc["sensors"]["acceleration"]["value"] = acceleration_magnitude;
-            
+
             doc["sensors"]["gyroscope"]["value"] = gyroscope_magnitude;
-            
+
             doc["sensors"]["magnetic"]["value"] = magnetic_magnitude;
 
             shouldSend = true;
 
             doc["status"]["elevator"]["floor"] = detect_floor(BMPSensorData.pressure - referencePressure);
+            if (!doorState)
+            {
+                doc["status"]["elevator"]["door"] = "static";
+            }
         }
-        
+
         if (detectTempAnomaly(BMPSensorData.temperature))
         {
             shouldSend = true;
@@ -178,7 +184,7 @@ void loop()
             doc["anomalies"][anomalyName]["value"] = gyroscope_magnitude;
             doc["anomalies"][anomalyName]["ML"]["deviation"] = getGyroDeviation();
         }
-        
+
         if (detectZAccelerationAnomaly(IMUSensorData))
         {
             shouldSend = true;
@@ -187,11 +193,12 @@ void loop()
             Serial.println("Z acceleration ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["type"] = "z-acceleration";
+            doc["anomalies"][anomalyName]["type"] = "acceleration";
+            doc["anomalies"][anomalyName]["direction"] = "z";
             doc["anomalies"][anomalyName]["value"] = IMUSensorData->accZ();
             doc["anomalies"][anomalyName]["ML"]["deviation"] = getZDeviation();
         }
-        
+
         if (detectXYAccelerationAnomaly(IMUSensorData))
         {
             shouldSend = true;
@@ -200,14 +207,29 @@ void loop()
             Serial.println("XY acceleration ANOMALY!!!");
             Serial.println();
             String anomalyName = ("A" + std::to_string(anomaly_counter++)).c_str();
-            doc["anomalies"][anomalyName]["type"] = "xy-acceleration";
+            doc["anomalies"][anomalyName]["type"] = "acceleration";
+            doc["anomalies"][anomalyName]["direction"] = "xy";
             doc["anomalies"][anomalyName]["value"] = sq(IMUSensorData->accX());
             doc["anomalies"][anomalyName]["ML"]["deviation"] = getXYDeviation();
         }
 
+        if (doorState)
+        {
+            shouldSend = true;
+            Serial.println();
+            Serial.println();
+            Serial.print("Door state: ");
+            Serial.println(doorState);
+            Serial.println();
+            if(doorState == 1){
+                doc["status"]["elevator"]["door"] = "opening";
+            }else if(doorState == 2){
+                doc["status"]["elevator"]["door"] = "closing";
+            }
+        }
+
         if(shouldSend){
             doc["timestamp"] = getTimestamp();
-            // doc["queueId"] = queueIdToBeAcknowledged;
             doc["queueId"] = queueIdCounter++;
             doc["sendToFirebase"] = true;
         }

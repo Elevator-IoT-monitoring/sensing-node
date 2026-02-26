@@ -26,4 +26,6 @@ bool detectZAccelerationAnomaly(ICM_20948_I2C *sensor);
 
 float getZDeviation();
 
+int detectDoor(ICM_20948_I2C *sensor);
+
 #endif
