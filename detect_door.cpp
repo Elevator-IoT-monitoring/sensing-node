@@ -5,7 +5,7 @@ float historyX[GAP], historyY[GAP], historyZ[GAP];
 int insertIdx = 0;
 bool bufferFull = false;
 
-#define DOOR_DETECT_DEBOUNCE_COUNT 7 //5 works kinda
+#define DOOR_DETECT_DEBOUNCE_COUNT 5 works kinda
 int debounceCounter = 0;
 int lastState = 0;
 
@@ -99,5 +99,5 @@ int detectDoor(ICM_20948_I2C *sensor) {
     }
     lastState = state;
 
-    return lastState;
+    return finalResult;
 }
