@@ -5,11 +5,11 @@ float historyX[GAP], historyY[GAP], historyZ[GAP];
 int insertIdx = 0;
 bool bufferFull = false;
 
-#define DOOR_DETECT_DEBOUNCE_COUNT 5 works kinda
+#define DOOR_DETECT_DEBOUNCE_COUNT 4 // works kinda
 int debounceCounter = 0;
 int lastState = 0;
 
-const float mu[4] = {0.054194, -0.070419, -0.078256, 12.453395}; 
+const float mu[4] = {0.054194, -0.070419, -0.078256, 12.453395};
 const float sigma[4] = {8.651343, 4.357540, 10.889634, 7.565104};
 //parameters for 15 gap
 const float theta[3][5] = {{2.6094,  -0.8062,   0.6527,   0.6686,   0.7813},
@@ -31,7 +31,7 @@ int detectDoor(ICM_20948_I2C *sensor) {
     historyZ[insertIdx] = bz;
 
     int oldIdx = (insertIdx + 1) % GAP;
-    
+
     if (!bufferFull) {
         insertIdx = (insertIdx + 1) % GAP;
         if (insertIdx == 0) bufferFull = true;
